@@ -12,6 +12,8 @@ export default {
   // Set it to the go-live date. Newer work must start in the task repo.
   legacyCutoff: '2027-01-01',
 
+  statusCheck: 'Linked issue is approved',
+
   // Board "Status" option for each stage. Matching ignores case.
   statusNames: {
     'needs-review': 'Needs Review',
