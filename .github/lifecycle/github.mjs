@@ -77,6 +77,9 @@ export function createClient({ token, owner, repo, config, dryRun = false, fetch
     getIssue: (number) => rest('GET', `/issues/${number}`, null, { allow404: true }),
     listComments: (number) => paginate(`/issues/${number}/comments`),
     listOpenIssues: async () => (await paginate('/issues?state=open')).filter((i) => !i.pull_request),
+    getPr: (number) => rest('GET', `/pulls/${number}`, null, { allow404: true }),
+    setCommitStatus: (sha, state, description) =>
+      rest('POST', `/statuses/${sha}`, { state, context: config.statusCheck, description: description.slice(0, 140) }),
     listPrCommits: (number) => paginate(`/pulls/${number}/commits`),
     comment: (number, body) => rest('POST', `/issues/${number}/comments`, { body }),
     updateComment: (id, body) => rest('PATCH', `/issues/comments/${id}`, { body }),
