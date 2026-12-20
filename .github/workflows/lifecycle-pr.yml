@@ -1,71 +1,21 @@
-name: Issue lifecycle (PR)
+name: Issue lifecycle (PR signal)
 
-# pull_request_target runs the workflow and scripts from the base branch, with
-# secrets. Never check out or execute the pull request's own code here.
+# Only records that a PR changed. It has no permissions and no secrets, so it
+# does not matter that a pull request can edit this file: the real work happens
+# in lifecycle-pr-apply.yml, which always runs from the default branch.
+run-name: lifecycle-pr ${{ github.event.number }} ${{ github.event.action }}
+
 on:
-  pull_request_target:
+  pull_request:
     branches: [main]
     types: [opened, edited, synchronize, reopened, ready_for_review, converted_to_draft, labeled, unlabeled, closed]
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
-  check:
-    name: Linked issue is approved
-    if: github.event.action != 'closed'
+  signal:
+    name: Signal
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 2
     steps:
-      - name: Get app token
-        id: app
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
-        with:
-          client-id: ${{ vars.LIFECYCLE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.LIFECYCLE_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: lifecycle-test-tasks,lifecycle-test-public
-
-      - name: Get lifecycle scripts from the base branch
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          sparse-checkout: .github/lifecycle
-          persist-credentials: false
-
-      - name: Check the linked issue
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          APP_SLUG: ${{ steps.app.outputs.app-slug }}
-        run: node .github/lifecycle/run.mjs pr-check
-
-  sync:
-    name: Update linked issue
-    if: >-
-      contains(fromJSON('["opened","edited","reopened","ready_for_review","converted_to_draft","closed"]'), github.event.action)
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    concurrency:
-      group: lifecycle-pr-${{ github.event.pull_request.number }}
-      cancel-in-progress: false
-      queue: max # without this, GitHub keeps only one waiting run
-    steps:
-      - name: Get app token
-        id: app
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
-        with:
-          client-id: ${{ vars.LIFECYCLE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.LIFECYCLE_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: lifecycle-test-tasks,lifecycle-test-public
-
-      - name: Get lifecycle scripts from the base branch
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          sparse-checkout: .github/lifecycle
-          persist-credentials: false
-
-      - name: Move the linked issue
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          APP_SLUG: ${{ steps.app.outputs.app-slug }}
-        run: node .github/lifecycle/run.mjs pr-sync
+      - run: 'true'
