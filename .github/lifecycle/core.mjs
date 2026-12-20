@@ -281,6 +281,13 @@ export async function onLabelChange(ctx, issue, label) {
 
 export async function reconcile(ctx) {
   const untracked = [];
+  // Safety net: a merge whose event never arrived (e.g. "[skip ci]").
+  for (const issue of await ctx.gh.listOpenIssues()) {
+    const state = await readState(ctx.gh, issue.number, ctx.botLogin);
+    if (state?.stage !== 'in-review' || !state.pr) continue;
+    const pr = await ctx.codeGh.getPr(state.pr);
+    if (pr?.merged) await syncPr(ctx, pr);
+  }
   for (const issue of await ctx.gh.listOpenIssues()) {
     const state = await readState(ctx.gh, issue.number, ctx.botLogin);
     if (state) await project(ctx.gh, issue, state);
@@ -362,7 +369,27 @@ export async function checkPr(ctx, pr) {
   return [...new Set(problems)];
 }
 
-// Move linked task issues as the PR progresses. action: opened | closed
+// Handle a finished "signal" run. The run title comes from the pull request's
+// own copy of the signal workflow, so it is only a hint: the PR is read from
+// the API and must be at the commit that run was for.
+export async function handlePr(ctx, run) {
+  const match = /^lifecycle-pr (\d+) ([a-z_]+)$/.exec(run.display_title || '');
+  if (run.event !== 'pull_request' || !match) return { skipped: 'not a signal run' };
+  const [, number, action] = match;
+  const pr = await ctx.codeGh.getPr(Number(number));
+  if (!pr || pr.head.sha !== run.head_sha || pr.base.ref !== 'main') return { skipped: 'PR does not match the run' };
+  // Editing a closed or merged PR must not move anything.
+  if (pr.state === 'closed' && action !== 'closed') return { skipped: 'PR already closed' };
+  let problems = [];
+  if (pr.state === 'open') {
+    problems = await checkPr(ctx, pr);
+    await ctx.codeGh.setCommitStatus(pr.head.sha, problems.length ? 'failure' : 'success',
+      problems[0] ?? 'The linked issue is approved.');
+  }
+  return { number: pr.number, problems, issues: await syncPr(ctx, pr) };
+}
+
+// Move linked task issues as the PR progresses.
 export async function syncPr(ctx, pr) {
   const { gh, config, botLogin } = ctx;
   const link = `${config.org}/${config.codeRepo}#${pr.number}`;
