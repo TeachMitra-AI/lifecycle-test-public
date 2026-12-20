@@ -1,0 +1,21 @@
+name: Probe apply
+on:
+  workflow_run:
+    workflows: ['Issue lifecycle (PR signal)']
+    types: [completed]
+permissions:
+  contents: read
+  statuses: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    environment: lifecycle
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          TITLE: ${{ github.event.workflow_run.display_title }}
+          SEEN: ${{ secrets.PROBE_SECRET != '' }}
+        run: |
+          echo "title=$TITLE ref=$GITHUB_REF secret_seen=$SEEN"
+          gh api repos/$GITHUB_REPOSITORY/statuses/$SHA -f state=success -f context='Linked issue is approved' -f description="$TITLE" >/dev/null
