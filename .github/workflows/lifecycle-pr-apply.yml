@@ -1,21 +1,45 @@
-name: Probe apply
+name: Issue lifecycle (PR apply)
+
+# Runs from the default branch with the App key. Never check out, download or
+# execute anything from the pull request here.
 on:
   workflow_run:
     workflows: ['Issue lifecycle (PR signal)']
     types: [completed]
+
 permissions:
   contents: read
-  statuses: write
+
 jobs:
   apply:
+    name: Apply lifecycle
+    if: github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Restrict this environment to the main branch and keep the key in it.
     environment: lifecycle
+    concurrency:
+      group: lifecycle-pr-${{ github.event.workflow_run.head_branch }}
+      cancel-in-progress: false
+      queue: max
     steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          SHA: ${{ github.event.workflow_run.head_sha }}
-          TITLE: ${{ github.event.workflow_run.display_title }}
-          SEEN: ${{ secrets.PROBE_SECRET != '' }}
-        run: |
-          echo "title=$TITLE ref=$GITHUB_REF secret_seen=$SEEN"
-          gh api repos/$GITHUB_REPOSITORY/statuses/$SHA -f state=success -f context='Linked issue is approved' -f description="$TITLE" >/dev/null
+      - name: Get app token
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
+        with:
+          client-id: ${{ vars.LIFECYCLE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.LIFECYCLE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: lifecycle-test-tasks,lifecycle-test-public
+
+      - name: Get lifecycle scripts from the default branch
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          sparse-checkout: .github/lifecycle
+          persist-credentials: false
+
+      - name: Check the PR and move the issue
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        run: node .github/lifecycle/run.mjs pr
