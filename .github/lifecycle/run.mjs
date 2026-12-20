@@ -1,7 +1,7 @@
 // Entry point for both workflows. Event data is read from the payload file, so
 // no user-written text ever passes through a shell.
 //
-// Usage: node run.mjs <task|pr-check|pr-sync|reconcile|migrate> [--apply]
+// Usage: node run.mjs <task|pr|reconcile|migrate> [--apply]
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import config from './config.mjs';
@@ -21,16 +21,11 @@ export async function dispatch(mode, event, ctx, { eventName, apply = false, log
     else if (action === 'labeled' || action === 'unlabeled') await core.onLabelChange(ctx, issue, label.name);
     return 0;
   }
-  if (mode === 'pr-check') {
-    const problems = await core.checkPr(ctx, event.pull_request);
-    for (const problem of problems) log(`::error::${problem}`);
-    if (!problems.length) log('Linked issue check passed.');
-    return problems.length ? 1 : 0;
-  }
-  if (mode === 'pr-sync') {
-    // Editing a PR that is already closed or merged must not move anything.
-    if (event.action !== 'closed' && event.pull_request.state === 'closed') return 0;
-    for (const r of await core.syncPr(ctx, event.pull_request)) log(`Task issue #${r.number}: ${r.stage}`);
+  if (mode === 'pr') {
+    const result = await core.handlePr(ctx, event.workflow_run);
+    if (result.skipped) log(`Skipped: ${result.skipped}.`);
+    for (const problem of result.problems ?? []) log(`::warning::${problem}`);
+    for (const r of result.issues ?? []) log(`Task issue #${r.number}: ${r.stage}`);
     return 0;
   }
   if (mode === 'reconcile') {
